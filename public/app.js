@@ -137,7 +137,11 @@ const looksLikeMany = form => /[,;+]/.test(form.querySelector('#f-title').value)
 const grow = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
 document.addEventListener('input', e => {
   const t = e.target;
-  if (t.id === 'f-letter') {
+  // wyczyszczone pole hasła chowa oczko — i wraca do kropek
+  if (t.id === 'pw' && !t.value && t.type === 'text') {
+    t.type = 'password';
+    t.nextElementSibling.setAttribute('aria-pressed', false); t.nextElementSibling.setAttribute('aria-label', 'Pokaż hasło');
+  } else if (t.id === 'f-letter') {
     const owner = t.dataset.owner, letter = t.value.trim();
     grow(t);
     scheduleSave(() => api(`members/${owner}/letter`, 'PATCH', { letter }));
@@ -167,8 +171,11 @@ function endDemo() {
 /* ===================== WIDOKI ===================== */
 // Pole z widoczną etykietą — podpowiedź w środku pola znika przy pisaniu, etykieta zostaje.
 const field = (label, control) => `<label class="field"><span>${label}</span>${control}</label>`;
-const passField = (label, auto, min = true) => field(label, `<input class="in" name="password" type="password" ${min ? 'minlength="4"' : ''} required autocomplete="${auto}">`)
-  + '<button type="button" class="a quiet" data-act="show-pass">Pokaż hasło</button>';
+// hasło z oczkiem w polu — pojawia się dopiero, gdy coś wpisano (pusty placeholder pozwala CSS-owi to sprawdzić)
+const EYE = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M1.8 10S4.8 4.3 10 4.3 18.2 10 18.2 10 15.2 15.7 10 15.7 1.8 10 1.8 10Z"/><circle cx="10" cy="10" r="2.6"/><path class="slash" d="M3.5 3.5l13 13"/></svg>';
+const passField = (label, auto, min = true) => `<div class="field"><label for="pw">${label}</label><div class="pass">`
+  + `<input class="in" id="pw" name="password" type="password" placeholder=" " ${min ? 'minlength="4"' : ''} required autocomplete="${auto}">`
+  + `<button type="button" class="eye" data-act="show-pass" aria-label="Pokaż hasło" aria-pressed="false">${EYE}</button></div></div>`;
 function fold(key, cls, head, body) {
   const open = S.open.has(key);
   return `<div class="fold ${cls} ${open ? 'open' : ''}" data-fold="${key}">
@@ -565,10 +572,11 @@ function vAuth() {
     <form class="form" data-form="login">
       ${mail()}
       ${passField('Hasło', 'current-password', false)}
+      ${S.data?.mail ? '<button type="button" class="a quiet under" data-go="forgot">Nie pamiętasz hasła?</button>' : '<p class="under">Zapomniane hasło? Organizator rodziny wyśle Ci nowy link.</p>'}
       <div class="actions"><button class="a solid">Zaloguj się</button></div>
     </form>
-    <p class="foot">Nie masz konta? ${S.data?.register === false ? 'Poproś bliskich o link zaproszenia.' : '<button class="a" data-go="register">Załóż rodzinę</button> albo poproś bliskich o link zaproszenia.'}
-      ${S.data?.mail ? 'Nie pamiętasz hasła? <button class="a" data-go="forgot">Wyślemy link</button>' : 'Zapomniane hasło? Organizator rodziny wyśle Ci nowy link.'}</p>
+    ${S.data?.register === false ? '<p class="foot">Nie masz konta? Poproś bliskich o link zaproszenia.</p>'
+      : '<div class="foot new"><p>Nie masz konta? Poproś bliskich o link zaproszenia albo załóż własną rodzinę.</p><button class="a line" data-go="register">Załóż rodzinę</button></div>'}
   </section>`;
 }
 
@@ -756,7 +764,7 @@ document.addEventListener('click', e => {
     case 'close-toast': return $('.toast')?.remove();
     case 'show-pass': {
       const input = t.closest('form').querySelector('[name="password"]'), show = input.type === 'password';
-      input.type = show ? 'text' : 'password'; t.textContent = show ? 'Ukryj hasło' : 'Pokaż hasło'; return; }
+      input.type = show ? 'text' : 'password'; t.setAttribute('aria-pressed', show); t.setAttribute('aria-label', show ? 'Ukryj hasło' : 'Pokaż hasło'); return; }
     case 'mails': { const on = !me().mails; return act(() => api('account', 'PATCH', { mails: on }), on ? 'Przypomnienia mailem włączone' : 'Nie będziemy wysyłać przypomnień mailem'); }
 
     // rezerwacje
