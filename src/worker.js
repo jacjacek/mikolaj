@@ -276,11 +276,12 @@ export class FamilyStore extends DurableObject {
     const picks = this.rows(`SELECT r.member_id,w.title,w.owner_id,m.name AS owner,m.family_id FROM reservations r JOIN wishes w ON w.id=r.wish_id JOIN members m ON m.id=w.owner_id
       WHERE r.reserved_at>=? AND r.reserved_at<? AND r.purchased=0 ORDER BY m.name,w.created_at`, Math.floor(Date.parse(since) / 1000), Math.floor(Date.parse(until) / 1000));
     const families = [...new Set([...fresh, ...picks].map(x => x.family_id))];
-    const byOwner = list => {
+    // self — prezenty z własnej listy, które ktoś kupuje sobie sam
+    const byOwner = (list, self) => {
       const groups = new Map();
       for (const item of list) {
         const key = item.owner_id;
-        if (!groups.has(key)) groups.set(key, { name: item.owner, titles: [] });
+        if (!groups.has(key)) groups.set(key, { name: key === self ? 'Dla siebie' : item.owner, titles: [] });
         groups.get(key).titles.push(item.title);
       }
       return [...groups.values()].map(g => `${g.name}: ${g.titles.join(', ')}`);
@@ -299,7 +300,7 @@ export class FamilyStore extends DurableObject {
         if (!mine.length && !news.length) continue;
         const todo = this.one('SELECT COUNT(*) AS n FROM reservations WHERE member_id=? AND purchased=0', p.id).n;
         if (ms.length > 1) lines.push(`— ${p.family} —`);
-        if (mine.length) { anyMine = true; lines.push('Pamiętaj — kupujesz:', ...byOwner(mine), `Wszystkich prezentów do kupienia: ${todo}.`); }
+        if (mine.length) { anyMine = true; lines.push('Pamiętaj — kupujesz:', ...byOwner(mine, p.id), `Wszystkich prezentów do kupienia: ${todo}.`); }
         if (news.length) lines.push(mine.length ? 'Na listach pojawiły się też nowe życzenia:' : 'Na listach pojawiły się nowe życzenia — może coś z tego kupisz?', ...byOwner(news));
       }
       if (!lines.length) continue;
@@ -347,12 +348,14 @@ export class FamilyStore extends DurableObject {
       FROM wishes w JOIN members m ON m.id=w.owner_id LEFT JOIN reservations r ON r.wish_id=w.id
       WHERE m.family_id=? ORDER BY w.created_at,w.id`, me.family_id).map(w => {
       const wish = { id: w.id, ownerId: w.owner_id, title: w.title, note: w.note, url: w.url, tier: w.tier };
-      // Obdarowany nigdy nie dostaje informacji o rezerwacjach na własnej liście.
-      if (w.owner_id === me.id || !w.buyer) return wish;
+      if (!w.buyer) return wish;
+      // Obdarowany widzi, że prezent z jego listy jest zajęty albo kupiony — ale nigdy przez kogo,
+      // nawet w trybie organizatora (chyba że kupuje go sobie sam).
+      const own = w.owner_id === me.id;
       wish.taken = w.buyer === me.id ? 'me' : 'other';
-      if (god) wish.buyerId = w.buyer;
+      if (god && !own) wish.buyerId = w.buyer;
       wish.purchased = Boolean(w.purchased);
-      if (w.buyer === me.id) {
+      if (w.buyer === me.id && !own) {
         const snap = JSON.parse(w.snapshot || '{}');
         const was = snap.tier ?? tierOf(snap.price);
         if (was !== w.tier) wish.prevTier = was;
@@ -717,25 +720,27 @@ export class FamilyStore extends DurableObject {
           return done();
         }
       } else {
-        if (w.owner_id === me.id) fail(403, 'Nie możesz kupować prezentów z własnej listy.');
+        // Z własnej listy można wziąć wolny prezent tylko dla siebie („kupię to sobie”). Cudzych rezerwacji
+        // na niej nie da się ruszyć ani przypisać — także w trybie organizatora, który by je przy tym zobaczył.
+        const power = god && w.owner_id !== me.id;
         const reservation = this.one('SELECT * FROM reservations WHERE wish_id=?', w.id);
         if (method === 'POST') {
-          // Organizator w swoim trybie może przypisać prezent komuś innemu (albo przepisać rezerwację).
+          // Organizator w swoim trybie może przypisać prezent komuś innemu (albo przepisać rezerwację),
+          // także samemu obdarowanemu — wtedy kupuje go sobie sam.
           let buyer = me;
           if (body.buyerId && body.buyerId !== me.id) {
-            if (!god) fail(403, 'Przypisywanie prezentów innym wymaga trybu organizatora.');
+            if (!power) fail(403, w.owner_id === me.id ? 'Prezent z własnej listy możesz wziąć tylko dla siebie.' : 'Przypisywanie prezentów innym wymaga trybu organizatora.');
             buyer = member(body.buyerId);
             if (buyer.managed_by) fail(400, 'Prezenty kupują osoby z własnym kontem.');
-            if (buyer.id === w.owner_id) fail(400, 'Nikt nie kupuje prezentu sam sobie.');
           }
-          if (reservation && !god) fail(409, 'Ktoś już to kupuje. Wybierz inny prezent.');
+          if (reservation && !power) fail(409, 'Ktoś już to kupuje. Wybierz inny prezent.');
           const snap = JSON.stringify({ title: w.title, note: w.note, url: w.url, tier: w.tier });
           // Odczyt i zapis bez await pomiędzy — atomowe w obrębie Durable Object.
           if (reservation) this.sql.exec('UPDATE reservations SET purchased=CASE WHEN member_id=? THEN purchased ELSE 0 END,member_id=?,snapshot=?,reserved_at=? WHERE wish_id=?', buyer.id, buyer.id, snap, now(), w.id);
           else this.sql.exec('INSERT INTO reservations(wish_id,member_id,purchased,snapshot,reserved_at) VALUES(?,?,0,?,?)', w.id, buyer.id, snap, now());
           return done();
         }
-        if (!reservation || (reservation.member_id !== me.id && !god)) fail(403, 'Możesz zmieniać tylko prezenty, które kupujesz Ty.');
+        if (!reservation || (reservation.member_id !== me.id && !power)) fail(403, 'Możesz zmieniać tylko prezenty, które kupujesz Ty.');
         if (method === 'DELETE') { this.sql.exec('DELETE FROM reservations WHERE wish_id=?', w.id); return done(); }
         if (method === 'PATCH') {
           if (typeof body.purchased !== 'boolean') fail(400, 'Niepoprawny status prezentu.');

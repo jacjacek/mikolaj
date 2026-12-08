@@ -45,7 +45,8 @@ const myRes = () => S.data.wishes.filter(w => w.taken === 'me');
 const status = w => !w.taken ? 'free' : w.taken === 'me' ? 'mine' : 'taken';
 // tryb organizatora: włączany w tej sesji, serwer sam go wyłącza po godzinie
 const god = () => me().isAdmin && me().adminUntil > Date.now() / 1000;
-const accountsBut = id => S.data.members.filter(m => !m.managedBy && m.id !== id);
+// prezenty kupują osoby z własnym kontem
+const buyers = () => S.data.members.filter(m => !m.managedBy);
 const secKey = (kind, owner) => owner === me().id ? `s:${kind}` : `s:${kind}:${owner}`;
 
 /* ===================== API ===================== */
@@ -110,6 +111,8 @@ function flushSave() {
 }
 // najpierw dokończ zapis, potem przerysuj — żeby nie pokazać na chwilę starej treści
 async function settle(fn) { await flushSave(); if (fn() !== false) render(); }
+// formularze życzeń i listu żyją w zakładce Moje — z Listy przechodzimy tam (wpis w historii, Wstecz wraca)
+const toMine = () => { if (S.screen === 'lists') go('mine'); };
 // pola formularza życzenia; null, gdy jeszcze nie ma czego zapisać
 function wishValues(form) {
   const v = name => form.querySelector('#f-' + name).value.trim();
@@ -212,18 +215,21 @@ function vHead() {
 const changed = w => (w.prevTitle ? `<span class="changed">Życzenie zmieniło się, odkąd je kupujesz — wcześniej: ${esc(w.prevTitle)}.</span>` : '')
   + (w.prevTier ? `<span class="changed">Budżet zmienił się, odkąd to kupujesz — wcześniej ${tier(w.prevTier).range}.</span>` : '');
 function vGift(w) {
-  const st = status(w);
+  const st = status(w), own = w.ownerId === me().id;
   let row;
-  if (st === 'free') row = `<button class="a solid" data-act="reserve" data-id="${w.id}">Kupię to</button>`;
-  else if (st === 'mine') row = `<span class="st">${w.purchased ? 'Kupione przez Ciebie' : 'Ty to kupujesz'}</span>
+  // na własnej liście: wolny prezent można wziąć dla siebie, a o zajętych widać tylko, że są zajęte
+  if (st === 'free') row = own ? `<button class="a line" data-act="reserve" data-id="${w.id}">Kupię to sobie</button>`
+    : `<button class="a solid" data-act="reserve" data-id="${w.id}">Kupię to</button>`;
+  else if (st === 'mine') row = `<span class="st">${w.purchased ? 'Kupione przez Ciebie' : own ? 'Kupujesz to sobie' : 'Ty to kupujesz'}</span>
     <button class="a quiet" data-act="${w.purchased ? 'buy' : 'cancel'}" data-id="${w.id}">${w.purchased ? 'Cofnij zakup' : 'Rezygnuję'}</button>`;
-  else row = `<span class="st">${w.buyerId ? `${w.purchased ? 'Kupione' : 'Kupuje'}: ${esc(member(w.buyerId)?.name)}` : w.purchased ? 'Już kupione' : 'Ktoś już to kupuje'}</span>`;
+  else row = `<span class="st">${w.buyerId ? `${w.purchased ? 'Kupione' : 'Kupuje'}: ${esc(member(w.buyerId)?.name)}${w.buyerId === w.ownerId ? ' (sobie)' : ''}` : w.purchased ? 'Już kupione' : 'Ktoś już to kupuje'}</span>`;
   let assign = '';
-  if (god() && S.assign === w.id) assign = `<div class="row">
+  // przypisywanie — tylko na cudzych listach; obdarowany też może kupić coś sobie sam
+  if (god() && !own && S.assign === w.id) assign = `<div class="row">
       <label class="sr" for="f-buyer">Kto kupuje</label>
-      <select class="in" id="f-buyer"><option value="">Nikt — prezent wolny</option>${accountsBut(w.ownerId).map(a => `<option value="${a.id}" ${a.id === (w.buyerId || (w.taken === 'me' ? me().id : '')) ? 'selected' : ''}>Kupuje: ${esc(a.name)}</option>`).join('')}</select>
+      <select class="in" id="f-buyer"><option value="">Nikt — prezent wolny</option>${buyers().map(a => `<option value="${a.id}" ${a.id === (w.buyerId || (w.taken === 'me' ? me().id : '')) ? 'selected' : ''}>Kupuje: ${esc(a.name)}${a.id === w.ownerId ? ' (sobie)' : ''}</option>`).join('')}</select>
       <button class="a solid" data-act="assign-save" data-id="${w.id}">Zapisz</button><button class="a quiet" data-act="assign" data-id="">Anuluj</button></div>`;
-  else if (god()) row += `<button class="a quiet" data-act="assign" data-id="${w.id}">Przypisz</button>`;
+  else if (god() && !own) row += `<button class="a quiet" data-act="assign" data-id="${w.id}">Przypisz</button>`;
   return `<div class="gift ${st === 'free' ? '' : 'taken'}">
     <span class="t">${esc(w.title)}</span>
     ${w.note ? `<span class="n">${esc(w.note)}</span>` : ''}
@@ -236,30 +242,33 @@ function vGift(w) {
 function vLists() {
   const others = S.data.members.filter(m => m.id !== me().id);
   const d = daysToEve();
-  const mine = member(me().id);
-  const missing = !wishesOf(mine.id).length ? 'życzeń' : !mine.letter ? 'listu' : '';
   // najpierw to, co jeszcze można kupić; potem to, co kupujesz Ty, i to, co już ktoś wziął — w każdej grupie od najtańszych
   const order = { free: 0, mine: 1, taken: 2 };
+  const person = p => {
+    const own = p.id === me().id, mine = own || p.managedBy === me().id;  // mine: listę wpisuję ja
+    const ws = wishesOf(p.id);
+    const free = ws.filter(w => !w.taken);
+    const sorted = ws.slice().sort((a, b) => order[status(a)] - order[status(b)] || tierIx(a) - tierIx(b));
+    const by = own ? 'Twoja lista' : p.managedBy === me().id ? 'list prowadzisz Ty' : '';
+    const head = `<button class="name" data-toggle="p:${p.id}">${esc(p.name)}${by ? `<small>${by}</small>` : ''}</button>
+      <span class="count">${!ws.length ? 'pusto' : free.length ? `${free.length} z ${ws.length} wolne` : 'wszystko wybrane'}</span>`;
+    // własną listę i listy prowadzonych osób uzupełnia się stąd: przycisk prowadzi do formularza w zakładce Moje
+    const letter = p.letter ? `<p class="letter">Drogi Mikołaju, ${esc(p.letter)}</p>`
+      : own && ws.length ? `<p class="empty">Nie masz jeszcze listu do Mikołaja. <button class="a" data-act="edit-letter" data-owner="${p.id}">Napisz</button></p>` : '';
+    const empty = own ? 'Nie masz jeszcze życzeń — bliscy nie wiedzą, co Ci kupić.' : p.managedBy === me().id ? 'Nie ma tu jeszcze życzeń.' : `${esc(p.name)} nie ma jeszcze życzeń.`;
+    const actions = mine ? `<div class="actions mt"><button class="a ${ws.length ? 'line' : 'solid'}" data-act="add" data-owner="${p.id}">${ws.length ? 'Dodaj życzenie' : 'Dodaj pierwsze życzenie'}</button>
+        ${ws.length || p.letter ? '<button class="a quiet" data-go="mine">Zmień życzenia i list</button>' : ''}</div>`
+      : god() ? `<div class="actions mt"><button class="a line" data-act="edit-person" data-id="${p.id}">Zmień życzenia i list</button></div>` : '';
+    const body = `${letter}${ws.length ? sorted.map(vGift).join('') : `<p class="empty">${empty}</p>`}${actions}`;
+    return fold('p:' + p.id, 'person', head, body);
+  };
   return `${vHead()}<section class="fade">
     <div class="title-row"><h1 class="title">Listy</h1>
       ${others.length ? `<button class="a" data-act="toggle-all">Rozwiń wszystkie</button>` : ''}</div>
     <p class="sub">${S.data.family?.name ? esc(S.data.family.name) + ' · ' : ''}${d ? `${d} ${pl(d, 'dzień', 'dni', 'dni')} do Wigilii` : 'Dziś Wigilia'}</p>
-    ${missing ? `<p class="nudge">Nie masz jeszcze ${missing}. <button data-go="mine">${missing === 'listu' ? 'Napisz' : 'Dodaj'}</button></p>` : ''}
     <div class="people">
-    ${others.length ? others.map(p => {
-      const ws = wishesOf(p.id);
-      const free = ws.filter(w => !w.taken);
-      const sorted = ws.slice().sort((a, b) => order[status(a)] - order[status(b)] || tierIx(a) - tierIx(b));
-      const by = p.managedBy === me().id ? 'list prowadzisz Ty' : '';
-      const head = `<button class="name" data-toggle="p:${p.id}">${esc(p.name)}${by ? `<small>${by}</small>` : ''}</button>
-        <span class="count">${!ws.length ? 'pusto' : free.length ? `${free.length} z ${ws.length} wolne` : 'wszystko wybrane'}</span>`;
-      const body = `
-        ${p.letter ? `<p class="letter">Drogi Mikołaju, ${esc(p.letter)}</p>` : ''}
-        ${ws.length ? sorted.map(vGift).join('') : `<p class="empty">${p.managedBy === me().id ? 'Nie ma tu jeszcze życzeń.' : `${esc(p.name)} nie ma jeszcze życzeń.`}</p>`}
-        ${p.managedBy === me().id ? `<div class="actions mt"><button class="a line" data-go="mine">Zmień życzenia i list</button></div>`
-          : god() ? `<div class="actions mt"><button class="a line" data-act="edit-person" data-id="${p.id}">Zmień życzenia i list</button></div>` : ''}`;
-      return fold('p:' + p.id, 'person', head, body);
-    }).join('') : `<p class="empty">Nikogo tu jeszcze nie ma.${me().isAdmin ? '' : ' Organizator może wysłać zaproszenie.'}</p>
+    ${person(member(me().id))}${others.map(person).join('')}
+    ${others.length ? '' : `<p class="empty">Poza Tobą nikogo tu jeszcze nie ma.${me().isAdmin ? '' : ' Organizator może wysłać zaproszenie.'}</p>
       ${me().isAdmin ? '<div class="actions mt"><button class="a solid" data-go="family">Zaproś bliskich</button></div>' : ''}`}
     </div>
   </section>`;
@@ -310,11 +319,12 @@ function ownerBlocks(ownerId) {
       ? `<p class="mine-letter"><span class="salut">Drogi Mikołaju,</span> ${esc(m.letter)}</p><div class="actions"><button class="a line" data-act="edit-letter" data-owner="${ownerId}">Edytuj list</button></div>`
       : `<p class="empty">${own ? 'Nie masz jeszcze listu. Dopisz kilka zdań o tym, co lubisz, a czego nie — przyda się, gdy ktoś zechce kupić coś spoza życzeń.' : `${esc(m.name)} nie ma jeszcze listu. Możesz go spisać z rozmowy.`}</p>
          <div class="actions mt"><button class="a line" data-act="edit-letter" data-owner="${ownerId}">Napisz list</button></div>`;
-  // opiekun nie jest obdarowanym, więc widzi, co już ktoś kupuje — żeby nie dopisywać dubli
-  const stLine = w => !w.taken ? '' : `<span class="st">${w.taken === 'me' ? 'Ty to kupujesz' : w.purchased ? 'Już kupione' : 'Ktoś już to kupuje'}</span>`;
+  // widać, co już ktoś kupuje — żeby nie dopisywać dubli; kto kupuje, nie widać (na własnej liście nawet organizator)
+  const stLine = w => !w.taken ? '' : `<span class="st">${w.taken !== 'me' ? (w.purchased ? 'Już kupione' : 'Ktoś już to kupuje')
+    : w.purchased ? 'Kupione przez Ciebie' : own ? 'Kupujesz to sobie' : 'Ty to kupujesz'}</span>`;
   const wishesBody = `
     ${ws.length || S.adding === ownerId ? '' : `<p class="empty">${own ? 'Wpisz, co chcesz dostać — każdy prezent osobno.' : `Wpisz, co chce dostać ${esc(m.name)} — każdy prezent osobno.`} Bliscy wybiorą z tej listy, co kupić.</p>`}
-    <p class="priv">${own ? 'Nie widzisz, co już ktoś dla Ciebie kupuje.' : 'Widzisz, co inni już kupili z tej listy. Nie zdradź niespodzianki.'}</p>
+    <p class="priv">${own ? 'Widzisz, co z Twojej listy ktoś już kupuje — ale nie kto.' : 'Widzisz, co inni już kupili z tej listy. Nie zdradź niespodzianki.'}</p>
     ${byTier(ws, w => S.editWish === w.id ? wishForm(w, false) : `<div class="gift">
       <span class="t">${esc(w.title)}</span>
       ${w.note ? `<span class="n">${esc(w.note)}</span>` : ''}
@@ -343,8 +353,9 @@ function vBuying() {
       </div>
     </div>`;
   // kolejność się nie zmienia po kliknięciu — prezent nie ucieka spod palca; kupione są przekreślone
-  const groups = S.data.members.filter(m => res.some(w => w.ownerId === m.id)).map(m => `<div class="managed">
-      <div class="managed-head"><h2 class="managed-name stick">${esc(m.name)}</h2></div>
+  // to, co kupujesz sobie z własnej listy, jest na górze — jak Twoja lista na Listach
+  const groups = [member(me().id), ...S.data.members.filter(m => m.id !== me().id)].filter(m => res.some(w => w.ownerId === m.id)).map(m => `<div class="managed">
+      <div class="managed-head"><h2 class="managed-name stick">${m.id === me().id ? 'Dla siebie' : esc(m.name)}</h2></div>
       <div class="managed-body">${byTier(res.filter(w => w.ownerId === m.id), item)}</div>
     </div>`).join('');
   return `${vHead()}<section class="fade">
@@ -405,7 +416,7 @@ function vFamily() {
       const you = b.id === me().id ? ' <span class="you">(Ty)</span>' : '';
       if (!rs.length) return `<div class="res-group"><h3>${esc(b.name)}${you}</h3><p class="empty">Nic jeszcze nie kupuje.</p></div>`;
       return `<div class="res-group"><h3>${esc(b.name)}${you}<span>${rs.filter(r => r.purchased).length} z ${rs.length} kupione</span></h3>
-        ${rs.map(r => resRow(r, `dla: ${name(r.ownerId)}`)).join('')}
+        ${rs.map(r => resRow(r, r.ownerId === b.id ? 'dla siebie' : `dla: ${name(r.ownerId)}`)).join('')}
         </div>`;
     }).join('');
   } else {
@@ -413,8 +424,8 @@ function vFamily() {
       const total = wishesOf(m.id).length;
       const rs = A.reservations.filter(r => r.ownerId === m.id);
       return `<div class="res-group"><h3>${esc(m.name)}<span>${rs.length} z ${total} ktoś kupuje</span></h3>
-        ${rs.length ? rs.map(r => resRow(r, `kupuje ${name(r.buyerId)}`)).join('') : '<p class="empty">Nikt jeszcze nic nie wybrał.</p>'}</div>`;
-    }).join('') + `<p class="priv mt">Twojej listy tu nie ma — żeby nie zepsuć Ci niespodzianki.</p>`;
+        ${rs.length ? rs.map(r => resRow(r, r.buyerId === m.id ? 'kupuje sobie' : `kupuje ${name(r.buyerId)}`)).join('') : '<p class="empty">Nikt jeszcze nic nie wybrał.</p>'}</div>`;
+    }).join('') + `<p class="priv mt">Twojej listy tu nie ma — kto kupuje dla Ciebie, zostaje niespodzianką. Co już zajęte, widzisz na Listach.</p>`;
   }
 
   const confirming = (act, id) => S.confirm?.act === act && S.confirm.id === id;
@@ -477,7 +488,7 @@ function vFamily() {
       <textarea class="in" id="f-people" placeholder="${'Babcia Hela&#10;Dziadek Jurek&#10;Zosia'}"></textarea>
       <div class="actions"><button class="a solid" data-act="add-people">Dodaj osoby</button></div></div>`;
   const mode = `<h2 class="label">Tryb organizatora</h2>
-    <p class="fam-text">Na wszelki wypadek: widzisz, kto co kupuje, zmieniasz listy i życzenia innych osób i przypisujesz za nich prezenty. Włącza się tylko w tej sesji i wyłącza sam po godzinie. Twojej listy nadal nie widzisz.</p>
+    <p class="fam-text">Na wszelki wypadek: widzisz, kto co kupuje, zmieniasz listy i życzenia innych osób i przypisujesz za nich prezenty. Włącza się tylko w tej sesji i wyłącza sam po godzinie. Kto kupuje dla Ciebie, nadal nie widzisz.</p>
     <div class="actions mt">${god() ? '<button class="a line" data-act="admin-mode">Wyłącz tryb organizatora</button>' : '<button class="a solid" data-act="admin-mode">Włącz na godzinę</button>'}</div>`;
   return `${vHead()}<section class="fade">
     <h1 class="title">Rodzina</h1>
@@ -651,9 +662,10 @@ function syncTop() { document.documentElement.style.setProperty('--top', topOffs
 addEventListener('resize', syncTop);
 addEventListener('popstate', () => { if (booted) go(fromHash(), false); });
 function markFits() {
-  // zwinięta osoba na Listach: widać list (dwie linijki) i całe pierwsze życzenie, dalej lista gaśnie
+  // zwinięta osoba na Listach: widać list (dwie linijki) i całe pierwsze życzenie, dalej lista gaśnie;
+  // pusta lista z przyciskami (własna, prowadzona) — widać przyciski, żeby „Dodaj pierwsze życzenie” nie gasło
   document.querySelectorAll('.person').forEach(f => {
-    const g = f.querySelector('.gift'), inner = f.querySelector('.peek-inner');
+    const g = f.querySelector('.gift') || f.querySelector('.peek-inner > .actions'), inner = f.querySelector('.peek-inner');
     if (!g) return f.style.removeProperty('--peek');
     let h = g.getBoundingClientRect().bottom - inner.getBoundingClientRect().top;
     const l = f.classList.contains('open') && f.querySelector('.letter');  // rozwinięta — list nieprzycięty
@@ -768,12 +780,13 @@ document.addEventListener('click', e => {
     case 'mails': { const on = !me().mails; return act(() => api('account', 'PATCH', { mails: on }), on ? 'Przypomnienia mailem włączone' : 'Nie będziemy wysyłać przypomnień mailem'); }
 
     // rezerwacje
-    case 'reserve': return act(() => api(`wishes/${id}/reserve`, 'POST'), 'Kupujesz to — znajdziesz to w zakładce Kupuję');
+    case 'reserve': return act(() => api(`wishes/${id}/reserve`, 'POST'), wish(id)?.ownerId === me().id
+      ? 'Kupujesz to sobie — bliscy widzą, że to już zajęte' : 'Kupujesz to — znajdziesz to w zakładce Kupuję');
     case 'buy': { const p = !wish(id).purchased; return act(() => api(`wishes/${id}/reserve`, 'PATCH', { purchased: p }), p ? 'Oznaczone jako kupione' : null); }
     case 'cancel': return act(() => api(`wishes/${id}/reserve`, 'DELETE'), 'Prezent znów jest wolny');
 
-    // życzenia i listy
-    case 'add': return settle(() => { S.adding = d.owner; S.editWish = null; S.editLetter = null; S.confirm = null; S.open.add(secKey('wishes', d.owner)); })
+    // życzenia i listy — z zakładki Listy najpierw przejście do Moje, od razu z otwartym formularzem
+    case 'add': toMine(); return settle(() => { S.adding = d.owner; S.editWish = null; S.editLetter = null; S.confirm = null; S.open.add(secKey('wishes', d.owner)); })
       .then(() => { $('.wish-form')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); focusFirst(); });
     case 'done-wish': {
       const form = t.closest('.wish-form');
@@ -784,13 +797,13 @@ document.addEventListener('click', e => {
         .then(() => { if (next && S.adding) { $('.wish-form')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); focusFirst(); } }); }
     case 'done-letter': return settle(() => { if (saveError) return false; S.editLetter = null; });
     case 'delete-wish':
-      // usuwa od razu; pyta tylko wtedy, gdy ktoś już to kupuje — serwer mówi, że ktoś, nie mówi kto
+      // usuwa od razu; pyta tylko wtedy, gdy ktoś inny już to kupuje — serwer mówi, że ktoś, nie mówi kto
       return act(async () => {
-        const r = await api(`wishes/${id}${d.sure ? '' : '?check=1'}`, 'DELETE');
+        const r = await api(`wishes/${id}${d.sure || wish(id)?.taken === 'me' ? '' : '?check=1'}`, 'DELETE');
         if (r.reserved) { S.confirm = { act: 'delete-wish', id }; return; }
         S.editWish = null; S.confirm = null; toast('Usunięto');
       });
-    case 'edit-letter': return settle(() => { S.editLetter = d.owner; S.adding = null; S.editWish = null; S.confirm = null; S.open.add(secKey('letter', d.owner)); }).then(openLetter);
+    case 'edit-letter': toMine(); return settle(() => { S.editLetter = d.owner; S.adding = null; S.editWish = null; S.confirm = null; S.open.add(secKey('letter', d.owner)); }).then(openLetter);
 
     // osoby prowadzone
     case 'add-person': S.addingPerson = true; render(); return focusFirst();

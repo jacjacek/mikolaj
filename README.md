@@ -17,7 +17,7 @@
 
 ## Overview
 
-Mikołaj (Polish for *Santa Claus*) is a small, private web app for families. Each person writes a short letter to Santa and adds wishes; the rest of the family reserves gifts so they don't double up. The surprise stays a surprise: **a recipient never learns what has been reserved on their own list** — not in the interface and not in any API response.
+Mikołaj (Polish for *Santa Claus*) is a small, private web app for families. Each person writes a short letter to Santa and adds wishes; the rest of the family reserves gifts so they don't double up. The surprise is who gives what: **a recipient sees which gifts on their own list are taken or bought, but never by whom** — not in the interface, not in any API response, not even in organiser mode.
 
 The app is in Polish, minimalist by design (white and dark grey, a serif for accents, no borders or decorative icons), works on phones and desktops, supports light and dark mode, and can be added to the home screen as an app.
 
@@ -25,8 +25,8 @@ The app is in Polish, minimalist by design (white and dark grey, a serif for acc
 
 ### For everyone
 
-- **Listy** — the family's lists. Each person folds open to their letter and wishes, free gifts first, each group sorted from cheapest. *Kupię to* (“I'll buy this”) reserves a gift; the name sticks to the top while you scroll through that person's list.
-- **Kupuję** — what you've picked for others, grouped by recipient, with *mark as bought* and *give up*. The tab appears only once you've reserved something.
+- **Listy** — the family's lists, yours first. Each person folds open to their letter and wishes, free gifts first, each group sorted from cheapest. *Kupię to* (“I'll buy this”) reserves a gift; the name sticks to the top while you scroll through that person's list. On your own list you see what's already taken or bought (not by whom), can keep a free wish for yourself with *Kupię to sobie*, and *Dodaj życzenie* takes you straight to the new-wish form in *Moje*.
+- **Kupuję** — what you've picked, grouped by recipient (what you're buying yourself under *Dla siebie*), with *mark as bought* and *give up*. The tab appears only once you've reserved something.
 - **Moje** — your own letter and wishes, plus any people you manage.
 - **Budget tiers instead of prices** — every wish is tagged *Drobnostki* (up to 50 zł), *Nie było niegrzecznie* (50–200 zł), *To był grzeczny rok* (200–300 zł) or *Byłem aniołkiem* (no limit). Lists are ordered by tier.
 - **Change notices** — if a wish's title or budget changes after you reserved it, you see what it was before.
@@ -48,7 +48,7 @@ Whoever creates a family becomes its organiser and gets the **Rodzina** tab:
 - invitation link (copy or regenerate) and e-mail invitations,
 - bulk-adding people without accounts, one name per line,
 - per-person actions: password-reset link, permission to add people, change of manager, hand over the organiser role, remove from the family,
-- **organiser mode** — opt-in, per session, switched off automatically after an hour (enforced by the server). While it's on, the organiser can see who is buying what, edit other people's lists and assign gifts on their behalf. Their own list stays hidden from them even then.
+- **organiser mode** — opt-in, per session, switched off automatically after an hour (enforced by the server). While it's on, the organiser can see who is buying what, edit other people's lists and assign gifts on their behalf. Who buys from their own list stays hidden from them even then.
 
 ### E-mail
 
