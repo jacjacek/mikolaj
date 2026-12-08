@@ -267,7 +267,7 @@ function vLists() {
       ${others.length ? `<button class="a" data-act="toggle-all">Rozwiń wszystkie</button>` : ''}</div>
     <p class="sub">${S.data.family?.name ? esc(S.data.family.name) + ' · ' : ''}${d ? `${d} ${pl(d, 'dzień', 'dni', 'dni')} do Wigilii` : 'Dziś Wigilia'}</p>
     <div class="people">
-    ${person(member(me().id))}${others.map(person).join('')}
+    ${S.data.members.map(person).join('')}
     ${others.length ? '' : `<p class="empty">Poza Tobą nikogo tu jeszcze nie ma.${me().isAdmin ? '' : ' Organizator może wysłać zaproszenie.'}</p>
       ${me().isAdmin ? '<div class="actions mt"><button class="a solid" data-go="family">Zaproś bliskich</button></div>' : ''}`}
     </div>
@@ -353,9 +353,9 @@ function vBuying() {
       </div>
     </div>`;
   // kolejność się nie zmienia po kliknięciu — prezent nie ucieka spod palca; kupione są przekreślone
-  // to, co kupujesz sobie z własnej listy, jest na górze — jak Twoja lista na Listach
-  const groups = [member(me().id), ...S.data.members.filter(m => m.id !== me().id)].filter(m => res.some(w => w.ownerId === m.id)).map(m => `<div class="managed">
-      <div class="managed-head"><h2 class="managed-name stick">${m.id === me().id ? 'Dla siebie' : esc(m.name)}</h2></div>
+  // osoby alfabetycznie, jak na Listach — także Ty, gdy kupujesz coś sobie z własnej listy
+  const groups = S.data.members.filter(m => res.some(w => w.ownerId === m.id)).map(m => `<div class="managed">
+      <div class="managed-head"><h2 class="managed-name stick">${esc(m.name)}${m.id === me().id ? ' <span class="you">dla siebie</span>' : ''}</h2></div>
       <div class="managed-body">${byTier(res.filter(w => w.ownerId === m.id), item)}</div>
     </div>`).join('');
   return `${vHead()}<section class="fade">

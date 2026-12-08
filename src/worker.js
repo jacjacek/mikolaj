@@ -55,6 +55,9 @@ function wishFields(body) {
 }
 // Stare wpisy miały cenę zamiast przedziału.
 const tierOf = price => price == null ? 'ok' : price < 50 ? 'small' : price < 200 ? 'ok' : price <= 300 ? 'good' : 'angel';
+// Polski alfabet (Ł po L, Ż po Z) — SQLite porównuje tylko litery ASCII, więc „Łucja” trafiałaby za „Zosię”.
+const byNameCollator = new Intl.Collator('pl', { sensitivity: 'base' });
+const byName = (a, b) => byNameCollator.compare(a.name, b.name);
 const pl = (n, one, few, many) => n === 1 ? one : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? few : many;
 
 /* ---------- maile (Resend) ---------- */
@@ -342,7 +345,7 @@ export class FamilyStore extends DurableObject {
     if (!me) return { user: null, ...flags };
     const god = this.god(me);
     const family = this.one('SELECT name FROM family WHERE id=?', me.family_id);
-    const members = this.rows('SELECT id,name,letter,managed_by FROM members WHERE family_id=? ORDER BY name COLLATE NOCASE', me.family_id)
+    const members = this.rows('SELECT id,name,letter,managed_by FROM members WHERE family_id=? ORDER BY rowid', me.family_id).sort(byName)
       .map(m => ({ id: m.id, name: m.name, letter: m.letter, managedBy: m.managed_by }));
     const wishes = this.rows(`SELECT w.id,w.owner_id,w.title,w.note,w.url,w.tier,r.member_id AS buyer,r.purchased,r.snapshot
       FROM wishes w JOIN members m ON m.id=w.owner_id LEFT JOIN reservations r ON r.wish_id=w.id
@@ -369,7 +372,7 @@ export class FamilyStore extends DurableObject {
   god(me) { return Boolean(me.is_admin) && me.admin_until > now(); }
   // Przegląd organizatora — bez rezerwacji na jego własnej liście.
   admin(me, origin) {
-    const members = this.rows('SELECT m.id,m.name,a.email AS login,m.is_admin,m.managed_by FROM members m LEFT JOIN accounts a ON a.id=m.account_id WHERE m.family_id=? ORDER BY m.name COLLATE NOCASE', me.family_id)
+    const members = this.rows('SELECT m.id,m.name,a.email AS login,m.is_admin,m.managed_by FROM members m LEFT JOIN accounts a ON a.id=m.account_id WHERE m.family_id=? ORDER BY m.rowid', me.family_id).sort(byName)
       .map(m => ({ id: m.id, name: m.name, email: m.managed_by ? null : m.login, isAdmin: Boolean(m.is_admin), managedBy: m.managed_by }));
     // Kto co kupuje — tylko w tymczasowym trybie organizatora.
     const all = !this.god(me) ? [] : this.rows(`SELECT w.id AS wishId,w.title,w.tier,w.owner_id AS ownerId,r.member_id AS buyerId,r.purchased

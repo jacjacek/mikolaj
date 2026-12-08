@@ -96,15 +96,15 @@ button[disabled] { opacity: .5; cursor: default; }
 .more { display: block; margin: 0; font-size: 0.9375rem; padding: 11px 0; }
 .fold.open > .more, .fold.fits > .more { display: none; }
 
-.person { --peek: 60px; --fade: 56px; margin-bottom: 56px; }
+.person { --peek: 60px; --fade: 56px; margin-bottom: 84px; }
 /* zwinięty podgląd: list w dwóch linijkach, żeby było widać pierwsze życzenie */
 @media (max-width: 1099px) { .person:not(.open) .letter { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; } }
-.person.open { margin-bottom: 80px; }
-.person .name { font: 400 2rem/1.15 var(--serif); letter-spacing: -.015em; }
+.person.open { margin-bottom: 108px; }
+.person .name { font: 400 2.5rem/1.1 var(--serif); letter-spacing: -.02em; }
 /* długie imię bez spacji łamie się w swojej kolumnie, zamiast wchodzić na list obok */
 .person .name, .managed-name, .title, .res-group h3 { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .person .name { text-align: left; }
-.person .name small { display: block; font: 400 0.875rem/1.3 var(--sans); color: var(--faint); margin-top: 2px; }
+.person .name small { display: block; font: 400 0.875rem/1.3 var(--sans); letter-spacing: normal; color: var(--faint); margin-top: 2px; }
 .person .count { font-size: 0.9375rem; color: var(--faint); white-space: nowrap; }
 .person .peek-inner { padding: 2px 0 14px; }
 .sec { --peek: 420px; --fade: 80px; margin-top: 44px; }
@@ -292,9 +292,9 @@ select.in:invalid { color: var(--faint); }
 
   /* Listy: imię przyklejone w lewej kolumnie, dopóki trwa jego lista */
   .people { margin-top: 64px; }
-  .person, .person.open { display: grid; grid-template-columns: 300px minmax(0, 1fr); column-gap: 72px; margin-bottom: 144px; }
+  .person, .person.open { display: grid; grid-template-columns: 300px minmax(0, 1fr); column-gap: 72px; margin-bottom: 180px; }
   .person > .fold-head { position: sticky; top: var(--top); align-self: start; flex-direction: column; align-items: flex-start; gap: 6px; margin: 0; padding: 28px 0 12px; background: transparent; }
-  .person .name { font-size: 2.5rem; cursor: default; }
+  .person .name { font-size: 3rem; cursor: default; }
   .person > .peek { padding-top: 34px; }
   .letter { font-size: 1.1875rem; max-width: 38em; }
 

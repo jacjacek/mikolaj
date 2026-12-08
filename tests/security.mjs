@@ -361,6 +361,13 @@ await check('Own list: status without the buyer, even in organiser mode; free gi
   assert.equal((await f.call(`wishes/${forB}/reserve`,'POST',{buyerId:b.id},a.cookie)).status,200);
   assert.equal((await f.call('state','GET',undefined,b.cookie)).body.wishes.find(x=>x.id===forB).taken,'me');
 });
+await check('Family members follow the Polish alphabet', async () => {
+  const f=fixture(), a=await f.register('Zosia');
+  for (const name of ['Łucja','ania','Lena','Żaneta']) await f.call('members','POST',{name},a.cookie);
+  const order=n=>n.map(m=>m.name).join(' ');
+  assert.equal(order((await f.call('state','GET',undefined,a.cookie)).body.members),'ania Lena Łucja Zosia Żaneta');
+  assert.equal(order((await f.call('admin','GET',undefined,a.cookie)).body.members),'ania Lena Łucja Zosia Żaneta');
+});
 await check('Session is renewed on use', async () => {
   const f=fixture(), a=await f.register('A');
   f.db.exec('UPDATE sessions SET expires=expires-172800');
