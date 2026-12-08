@@ -321,9 +321,45 @@ await check('Writes return the fresh state; buyer sees a retitled wish', async (
   const f=fixture(), a=await f.register('A'), b=await f.join(a,'B'), w=await f.addWish(b,'Book');
   const r=await f.call(`wishes/${w}/reserve`,'POST',{},a.cookie);
   assert.equal(r.body.state.wishes.find(x=>x.id===w).taken,'me');
-  const own=await f.call(`wishes/${w}`,'PATCH',{title:'Car',tier:'ok'},b.cookie);
-  assert.equal('taken' in own.body.state.wishes.find(x=>x.id===w),false); // obdarowany dalej nic nie widzi
+  const own=(await f.call(`wishes/${w}`,'PATCH',{title:'Car',tier:'ok'},b.cookie)).body.state.wishes.find(x=>x.id===w);
+  // obdarowany widzi, że prezent jest zajęty — ale nie kto go kupuje ani co było wcześniej
+  assert.equal(own.taken,'other'); assert.equal('buyerId' in own,false); assert.equal('prevTitle' in own,false);
   assert.equal((await f.call('state','GET',undefined,a.cookie)).body.wishes.find(x=>x.id===w).prevTitle,'Book');
+});
+await check('Own list: status without the buyer, even in organiser mode; free gifts only for oneself', async () => {
+  const f=fixture(true), a=await f.register('A'), b=await f.join(a,'B'), c=await f.join(a,'C');
+  const taken=await f.addWish(a,'Taken'), free=await f.addWish(a,'Free');
+  await f.call(`wishes/${taken}/reserve`,'POST',{},b.cookie);
+  await f.call(`wishes/${taken}/reserve`,'PATCH',{purchased:true},b.cookie);
+  await f.call('session','PATCH',{adminMode:true},a.cookie);
+  const seen=(await f.call('state','GET',undefined,a.cookie)).body.wishes.find(x=>x.id===taken);
+  assert.equal(seen.taken,'other'); assert.equal(seen.purchased,true); assert.equal('buyerId' in seen,false);
+  assert.equal(JSON.stringify((await f.call('state','GET',undefined,a.cookie)).body.wishes.filter(x=>x.ownerId===a.id)).includes(b.id),false);
+  assert.equal((await f.call('admin','GET',undefined,a.cookie)).body.reservations.length,0);
+  // cudzej rezerwacji na własnej liście nie da się ruszyć — także w trybie organizatora
+  assert.equal((await f.call(`wishes/${taken}/reserve`,'POST',{},a.cookie)).status,409);
+  assert.equal((await f.call(`wishes/${taken}/reserve`,'POST',{buyerId:c.id},a.cookie)).status,403);
+  assert.equal((await f.call(`wishes/${taken}/reserve`,'PATCH',{purchased:false},a.cookie)).status,403);
+  assert.equal((await f.call(`wishes/${taken}/reserve`,'DELETE',undefined,a.cookie)).status,403);
+  assert.equal(f.db.prepare('SELECT member_id FROM reservations WHERE wish_id=?').get(taken).member_id,b.id);
+  // wolny prezent — tylko dla siebie
+  assert.equal((await f.call(`wishes/${free}/reserve`,'POST',{buyerId:c.id},a.cookie)).status,403);
+  const mine=await f.call(`wishes/${free}/reserve`,'POST',{},a.cookie);
+  assert.equal(mine.status,200); assert.equal(mine.body.state.wishes.find(x=>x.id===free).taken,'me');
+  assert.equal((await f.call('state','GET',undefined,b.cookie)).body.wishes.find(x=>x.id===free).taken,'other');
+  assert.equal((await f.call(`wishes/${free}/reserve`,'POST',{},b.cookie)).status,409);
+  assert.equal((await f.call(`wishes/${free}/reserve`,'PATCH',{purchased:true},a.cookie)).status,200);
+  // przypomnienie mailem: „dla siebie”, nie własne imię
+  f.db.exec('UPDATE reservations SET purchased=0, reserved_at=strftime(\'%s\',\'now\')-60');
+  f.db.exec("DELETE FROM meta WHERE key='digest'");
+  await f.store.digest();
+  const toA=f.sent.find(m=>m.to[0]===a.email);
+  assert.match(toA.text,/Dla siebie: Free/); assert.doesNotMatch(toA.text,/\bA: Free/);
+  assert.equal((await f.call(`wishes/${free}/reserve`,'DELETE',undefined,a.cookie)).status,200);
+  // organizator na cudzej liście może wskazać samego obdarowanego — kupuje sobie sam
+  const forB=await f.addWish(b,'For B');
+  assert.equal((await f.call(`wishes/${forB}/reserve`,'POST',{buyerId:b.id},a.cookie)).status,200);
+  assert.equal((await f.call('state','GET',undefined,b.cookie)).body.wishes.find(x=>x.id===forB).taken,'me');
 });
 await check('Session is renewed on use', async () => {
   const f=fixture(), a=await f.register('A');

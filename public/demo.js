@@ -1,5 +1,5 @@
 /* Przykładowa rodzina w pamięci przeglądarki — ten sam kształt danych co /api, bez serwera.
-   Zasady jak w backendzie: obdarowany nie widzi, co ktoś kupuje z jego listy. */
+   Zasady jak w backendzie: obdarowany widzi, co z jego listy jest już zajęte, ale nie kto to kupuje. */
 
 function demoSeed() {
   const m = (id, name, letter, extra = {}) => ({ id, name, letter, email: id + '@przyklad.pl', canAdd: false, isAdmin: false, managedBy: null, ...extra });
@@ -59,9 +59,9 @@ export function createDemo() {
       mail: false, register: true,
       members: D.members.map(({ id, name, letter, managedBy }) => ({ id, name, letter, managedBy })),
       wishes: D.wishes.map(w => {
-        const r = res(w.id);
-        if (w.ownerId === me.id || !r) return w;
-        return { ...w, taken: r.by === me.id ? 'me' : 'other', purchased: r.purchased, ...(D.until > Date.now() / 1000 ? { buyerId: r.by } : {}), ...(r.by === me.id && r.was !== w.tier ? { prevTier: r.was } : {}) };
+        const r = res(w.id), own = w.ownerId === me.id;
+        if (!r) return w;
+        return { ...w, taken: r.by === me.id ? 'me' : 'other', purchased: r.purchased, ...(!own && D.until > Date.now() / 1000 ? { buyerId: r.by } : {}), ...(r.by === me.id && !own && r.was !== w.tier ? { prevTier: r.was } : {}) };
       }),
     });
     if (path === 'admin') return out({
@@ -84,7 +84,10 @@ export function createDemo() {
       const w = D.wishes.find(x => x.id === id) || fail('To życzenie nie jest już dostępne.');
       const r = res(id);
       if (sub === 'reserve') {
-        if (method === 'POST') { const by = body.buyerId || me.id; if (r && !body.buyerId) fail('Ktoś już to kupuje. Wybierz inny prezent.'); if (r) r.by = by; else D.res.push({ wishId: id, by, purchased: false, was: w.tier }); }
+        // z własnej listy — tylko wolny prezent i tylko dla siebie
+        const power = D.until > Date.now() / 1000 && w.ownerId !== me.id;
+        if (method === 'POST') { const by = body.buyerId || me.id; if (by !== me.id && !power) fail('Prezent z własnej listy możesz wziąć tylko dla siebie.'); if (r && !power) fail('Ktoś już to kupuje. Wybierz inny prezent.'); if (r) r.by = by; else D.res.push({ wishId: id, by, purchased: false, was: w.tier }); }
+        else if (!r || (r.by !== me.id && !power)) fail('Możesz zmieniać tylko prezenty, które kupujesz Ty.');
         if (method === 'DELETE') D.res = D.res.filter(x => x !== r);
         if (method === 'PATCH') r.purchased = body.purchased;
       } else {
