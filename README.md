@@ -25,8 +25,8 @@ The app is in Polish, minimalist by design (white and dark grey, a serif for acc
 
 ### For everyone
 
-- **Listy** — the family's lists, yours first. Each person folds open to their letter and wishes, free gifts first, each group sorted from cheapest. *Kupię to* (“I'll buy this”) reserves a gift; the name sticks to the top while you scroll through that person's list. On your own list you see what's already taken or bought (not by whom), can keep a free wish for yourself with *Kupię to sobie*, and *Dodaj życzenie* takes you straight to the new-wish form in *Moje*.
-- **Kupuję** — what you've picked, grouped by recipient (what you're buying yourself under *Dla siebie*), with *mark as bought* and *give up*. The tab appears only once you've reserved something.
+- **Listy** — the family's lists in alphabetical order, yours among them. Each person folds open to their letter and wishes, free gifts first, each group sorted from cheapest. *Kupię to* (“I'll buy this”) reserves a gift; the name sticks to the top while you scroll through that person's list. On your own list you see what's already taken or bought (not by whom), can keep a free wish for yourself with *Kupię to sobie*, and *Dodaj życzenie* takes you straight to the new-wish form in *Moje*.
+- **Kupuję** — what you've picked, grouped by recipient (what you're buying yourself under your own name, marked *dla siebie*), with *mark as bought* and *give up*. The tab appears only once you've reserved something.
 - **Moje** — your own letter and wishes, plus any people you manage.
 - **Budget tiers instead of prices** — every wish is tagged *Drobnostki* (up to 50 zł), *Nie było niegrzecznie* (50–200 zł), *To był grzeczny rok* (200–300 zł) or *Byłem aniołkiem* (no limit). Lists are ordered by tier.
 - **Change notices** — if a wish's title or budget changes after you reserved it, you see what it was before.

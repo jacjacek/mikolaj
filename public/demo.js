@@ -57,7 +57,7 @@ export function createDemo() {
       family: { name: D.familyName || 'Nowakowie' },
       user: { id: me.id, name: me.name, email: me.email, isAdmin: me.isAdmin, adminUntil: me.isAdmin && D.until > Date.now() / 1000 ? D.until : 0, mails: true },
       mail: false, register: true,
-      members: D.members.map(({ id, name, letter, managedBy }) => ({ id, name, letter, managedBy })),
+      members: D.members.slice().sort((a, b) => a.name.localeCompare(b.name, 'pl', { sensitivity: 'base' })).map(({ id, name, letter, managedBy }) => ({ id, name, letter, managedBy })),
       wishes: D.wishes.map(w => {
         const r = res(w.id), own = w.ownerId === me.id;
         if (!r) return w;
